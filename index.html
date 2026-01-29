@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>线上打字实验</title>
+<style>
+  :root{--bg:#071022; --card:#0b1624; --accent:#5aa0ff; --text:#e6eef9; --muted:#9fb3d6;} 
+  html,body{height:100%; margin:0; font-family: "PingFang SC", "Helvetica Neue", Arial; background: linear-gradient(180deg,#071022 0%, #0b1624 100%); color:var(--text);}
+  .wrap{max-width:980px; margin:24px auto; padding:20px;}
+  .card{background:#0b1624; border-radius:12px; padding:18px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.03);}
+  header{display:flex; justify-content:space-between; align-items:center; margin-bottom:18px}
+  h1{font-size:1.1rem; margin:0}
+  .muted{color:var(--muted); font-size:0.9rem}
+  label{display:block; margin-top:10px; font-size:0.95rem;}
+  input[type=text], input[type=password], textarea, select { width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.03); background:transparent; color:var(--text); box-sizing:border-box; }
+  button{ background:var(--accent); color:#032; padding:10px 14px; border-radius:10px; border:none; cursor:pointer; font-weight:700; }
+  button.ghost{background:transparent; border:1px solid rgba(255,255,255,0.04); color:var(--muted); font-weight:600}
+  button:disabled{opacity:0.4; cursor:not-allowed}
+  .flex{display:flex; gap:12px;}
+  .two{display:flex; gap:12px;}
+  .page{display:none;}
+  .page.active{display:block;}
+  .music-toggle{position:fixed; right:18px; top:18px; font-size:26px; cursor:pointer; z-index:200; display:none}
+  .start-float{position:fixed; right:18px; bottom:18px; z-index:200}
+  .notice{background:#0b1624; padding:12px; border-radius:8px; max-height:300px; overflow:auto; color:var(--muted)}
+  .typing-area{background:#0b1624; padding:14px; border-radius:10px; border:1px solid rgba(255,255,255,0.03)}
+  .vk-grid{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
+  .vk-key{ padding:8px 10px; border-radius:8px; background:#0b1624; cursor:pointer; -webkit-user-select:none; user-select:none; }
+  .modal{position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.6); z-index:400; display:none;}
+  .modal .card{max-width:760px; width:92%;}
+  footer{margin-top:18px; text-align:center; color:var(--muted); font-size:12px}
+  .question-block{margin:8px 0; padding:10px; border-radius:8px; background:#0b1624; border:1px solid rgba(255,255,255,0.02)}
+  .radio-row{display:flex; gap:12px; flex-wrap:wrap; margin-top:8px}
+  .btn-inline{display:inline-block; padding:8px 12px; border-radius:8px; background:var(--accent); color:#032; cursor:pointer; font-weight:700}
+  .notice-timer{color:var(--accent); font-weight:700}
+  .tip-toast{ position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); background:var(--card); border:1px solid var(--accent); color:var(--text); padding:12px 20px; border-radius:8px; font-size:14px; z-index:999; box-shadow:0 4px 12px rgba(0,0,0,.4); animation:fadeIn .3s ease; }
+  .section-title{ margin-top:14px; padding:8px 12px; border-radius:8px; background:rgba(90,160,255,0.06); color:var(--accent); font-weight:700; }
+  /* 新增：见数名显示样式 */
+  .participant-info{color:var(--accent); font-weight:600; margin-right:auto; margin-left:12px;}
+  @keyframes fadeIn{from{opacity:0;transform:translate(-50%,-40%)}to{opacity:1;transform:translate(-50%,-50%)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- 头部：新增见数名显示，默认隐藏 -->
+  <header>
+    <div style="display:flex; align-items:center;">
+      <h1>线上打字实验</h1>
+      <span id="participantInfo" class="participant-info" style="display:none;">见数名：<span id="participantName"></span></span>
+    </div>
+  </header>
+
+  <!-- ========== Page: Login ========== -->
+  <section id="page-login" class="page active card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div class="muted">请先登录</div>
+        <h2>请输入您的随机ID（必填）</h2>
+      </div>
+    </div>
+    <label for="participantId">随机名</label>
+    <input id="participantId" type="text" placeholder="例如 001" title="被试编号">
+    <!-- 移除管理员密码输入框和管理员登录按钮 -->
+    <div style="height:20px"></div>
+    <div class="flex">
+      <button id="btnRecord">记录 ID 并继续</button>
+    </div>
+  </section>
+
+  <!-- ========== Page: Notice ========== -->
+  <section id="page-notice" class="page card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div class="muted">①</div>
+        <h2>实验注意事项</h2>
+      </div>
+    </div>
+  <div id="noticeText" class="notice" style="margin-top:10px; line-height: 2; letter-spacing: 0.5px;">
+  打字前提醒：您好！感谢您参与我们的注意力研究！<br>
+  请<span style="color: #c2a26f; font-weight: bold;">外放声音或戴上耳机，确保能听到背景音乐</span>（该音乐<span style="color: #fff; font-weight: 700; background: #c2a26f; padding: 2px 8px; border-radius: 4px; margin: 0 4px;">由AI生成</span>，用于营造氛围、帮助您进入状态）。<br>
+  测试开始前，您需要先完成一小段打字验证，确认网页打字功能正常；后续请在规定时间内快速准确完成文本输入。<br>
+  <span style="color: #c2a26f; font-weight: bold;">请在安静无干扰的环境中独立操作，按系统提示逐步完成，切勿中途退出或长时间停顿。</span><br>
+  所有数据仅用于研究分析，我们会严格保护您的个人隐私，绝不泄露给第三方，请放心参与！
+</div>
+    <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
+      <div class="muted small">已阅读 <span id="noticeTimer" class="notice-timer">0</span> / 10 秒</div>
+      <div class="start-float">
+        <button id="btnPlayMusic" class="ghost">播放测试音乐</button>
+        <button id="btnStart" disabled>开始</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 音乐切换按钮 ========== -->
+  <div id="musicToggle" class="music-toggle" title="切换背景声音">🔊</div>
+
+  <!-- ========== Page: Warm-up ========== -->
+  <section id="page-warmup" class="page card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div class="muted">③</div>
+        <h2>打字热身</h2>
+      </div>
+    </div>
+    <div class="typing-area" style="margin-top:12px">
+      <div id="warmupPrompt" style="font-size:18px; min-height:40px;">请输入：hello, world（注意使用英文输入法，并留意空格）</div>
+      <textarea id="warmupInput" rows="3" placeholder="在此输入..." title="热身输入框" style="margin-top:10px; width:100%; background:transparent; border:1px solid rgba(255,255,255,0.02); color:var(--text); padding:10px; border-radius:8px;"></textarea>
+    </div>
+    <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
+      <div class="muted small">输入正确后将自动解锁“开始正式实验”按钮，点击按钮后立即开始，请做好准备</div>
+      <div>
+        <button id="btnWarmupFinish" disabled>开始正式实验</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== Page: Typing ========== -->
+  <section id="page-typing" class="page card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div class="muted">④</div>
+        <h2>打字任务（输入正确自动显示下一题，请注意句中的标点和空格，请勿多打字符）</h2>
+      </div>
+      <div class="muted small">得分：<strong id="scoreDisplay">0</strong></div>
+    </div>
+    <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
+      <div class="muted small">倒计时（s）：<strong id="countdownDisplay">480</strong></div>
+    </div>
+    <div class="typing-area" style="margin-top:12px">
+      <div id="promptDisplay" style="font-size:18px; min-height:80px; white-space:pre-wrap;">（题库中第一句将在此显示）</div>
+      <textarea id="typingInput" rows="4" placeholder="请在此输入..." title="打字输入框" style="margin-top:10px; width:100%; background:transparent; border:1px solid rgba(255,255,255,0.02); color:var(--text); padding:10px; border-radius:8px;"></textarea>
+      <div id="virtualKeyboard" style="margin-top:12px; display:none;"></div>
+    </div>
+    <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
+      <div class="muted small">实验中禁止复制/粘贴/右键与快捷键（如 Ctrl+C）</div>
+    </div>
+  </section>
+
+  <!-- ========== 弹窗：打字结束（新增返回原界面按钮） ========== -->
+  <div id="endModal" class="modal">
+    <div class="card" style="max-width:400px;text-align:center">
+      <h3>时间到！（请将此界面截图上传见数平台，必须截图显示随机ID）</h3>
+      <p>您的得分：<strong id="finalScore">0</strong></p>
+      <div style="display:flex; justify-content:center; gap:10px; margin-top:20px;">
+        <button id="btnPauseMusicInModal" class="ghost">暂停音乐</button>
+        <button id="btnBackToLogin" class="btn-inline">返回原界面</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 背景音频-->
+  <audio id="bgAudio" preload="auto" loop></audio>
+</div>
+
+<script>
+/* ===========================初始化状态与配置=========================== */
+const $ = id => document.getElementById(id);
+const CONFIG = {
+  DEFAULT_AUDIO_URL: 'https://od.lk/s/MTVfODAwNjQ3ODlf/Strawberry.mp3',
+  DEFAULT_COUNTDOWN: 480,
+  DEFAULT_SENTENCE_BANK: `The cat sleeps softly on the warm mat.
+She drinks hot milk before bedtime now.
+We pick red apples in the small orchard.
+He reads a short tale by the window.
+Birds fly high in the clear blue sky.
+The sun rises and lights up the town.
+I plant tiny flowers in the garden bed.
+They play ball games on the green grass.
+The wind blows leaves across the path.
+She draws a little dog on white paper.
+We eat sweet cakes at the afternoon tea.
+He fixes the old lamp on the desk.
+The rain taps gently on the window glass.
+I listen to soft music with my earphones.
+They walk slowly along the quiet street.
+The moon glows bright in the dark night.
+She writes a short note to her friend.
+We watch stars twinkle far above us.
+He buys a fresh pen from the shop.
+The butterfly rests on a pink flower.
+I clean my desk and put books away.
+They sing a happy song together now.
+The tree grows tall and strong each year.
+She waters plants every morning early.
+We share candies with our classmates.
+He runs fast in the school playground.
+The cake tastes sweet and delicious.
+I take a photo of the pretty sunset.
+They visit their grandma on weekends.
+The clock ticks loudly on the wall.
+She wears a nice dress to the party.
+We make paper boats for fun today.
+He collects stamps from all over world.
+The dog wags its tail to greet us.
+I drink cold juice in hot summer.
+They play chess under the big tree.
+The cloud floats slowly in the sky.
+She helps mom cook dinner at home.
+We read interesting comics after class.
+He carries a heavy bag to school.
+The snow covers the small village.
+I fold clothes neatly in the drawer.
+They laugh loudly at the funny joke.
+The flower smells sweet and nice.
+She practices the piano every evening.
+We go for a walk after dinner now.
+He paints a picture of the mountain.
+The fish swims fast in the clear pond.
+I buy a box of cookies for my sister.
+They watch a cartoon show at home.
+The bell rings to end the class.
+She picks colorful leaves for art class.
+We feed birds with bread crumbs.
+He fixes his bike with a new part.
+The sun sets behind the tall hills.
+I listen to stories told by grandpa.
+They build a sandcastle on the beach.
+The grass turns green in springtime.
+She writes down her daily thoughts.
+We play hide-and-seek in the park.
+He drinks a cup of hot coffee now.
+The kite flies high with the wind.
+I borrow a book from the library.
+They decorate the room with balloons.
+The firefly glows in the dark garden.
+She takes her dog for a walk daily.
+We eat sandwiches for lunch today.
+He runs to catch the school bus.
+The moon moves slowly across the sky.
+I make a fruit salad with bananas.
+They sing songs at the campfire.
+The door creaks when we open it.
+She reads a poem aloud in class.
+We collect smooth stones by the river.
+He plays the guitar for his friends.
+The rain stops and rainbow appears.
+I water the garden with a small can.
+They watch the sunrise early today.
+The ice cream melts in the warm sun.
+She shares her toys with the kid.
+We walk through the quiet forest.
+He draws a map of his neighborhood.
+The bird builds a nest in the tree.
+I eat a juicy orange for snack.
+They play soccer with their team.
+The wind chimes make sweet sounds.
+She cleans the window with a cloth.
+We listen to the radio in the car.
+He plants a tree on Arbor Day.
+The stars shine bright all night long.
+`
+};
+
+// 移除所有存储相关状态，保留核心运行状态
+let STATE = {
+  participantId: '',
+  ip: '',
+  sentenceBank: CONFIG.DEFAULT_SENTENCE_BANK.split('\n').map(s => s.trim()).filter(Boolean),
+  countdown: CONFIG.DEFAULT_COUNTDOWN,
+  currentIndex: 0,
+  score: 0,
+  remainingSec: CONFIG.DEFAULT_COUNTDOWN,
+  typingTimer: null,
+  isMobile: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent),
+  deviceType: getDeviceType(),
+  warmupStartTime: 0,
+  warmupTimeMs: 0,
+  typedInputs: []
+};
+
+// 大小写锁定状态（虚拟键盘）
+let isCapsLock = false;
+
+// 获取设备类型
+function getDeviceType() {
+  const userAgent = navigator.userAgent;
+  if (/iPad|Android(?!.*Mobile)|Tablet/i.test(userAgent)) return '平板';
+  if (/Mobile|iPhone|Android.*Mobile/i.test(userAgent)) return '手机';
+  return '电脑';
+}
+
+const bgAudio = document.getElementById('bgAudio');
+let musicPlayed = false;
+let bgMusicEnabled = true;
+let noticeTimerSec = 0;
+let noticeInterval = null;
+
+// 音频错误监听
+bgAudio.addEventListener('error', function(e) {
+  console.error("Audio Load Error:", e);
+  alert('背景音乐加载失败，可能是网络问题或链接失效。请尝试刷新！');
+});
+
+/* ---------- DOMContentLoaded 初始化 ---------- */
+document.addEventListener('DOMContentLoaded', async () => {
+  // 初始化音频源
+  bgAudio.src = CONFIG.DEFAULT_AUDIO_URL;
+  $('musicToggle').style.display = 'block';
+  updateMusicToggleIcon();
+
+  // 尝试获取公网 IP（仅用于状态，无存储）
+  fetch('https://api.ipify.org?format=json ').then(r => r.json()).then(j => STATE.ip = j.ip).catch(() => STATE.ip = '');
+});
+
+/* ---------- 页面切换工具 ---------- */
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  $(id).classList.add('active');
+}
+
+/* ---------- Login 逻辑（移除管理员相关） ---------- */
+$('btnRecord').addEventListener('click', () => {
+  const pid = $('participantId').value.trim();
+  if (!pid) { alert('被试 ID 必填'); return; }
+  
+  // 保存ID到状态，并显示在左上角
+  STATE.participantId = pid;
+  $('participantName').innerText = pid;
+  $('participantInfo').style.display = 'inline-block';
+  
+  // 进入提醒页面并开始倒计时
+  showPage('page-notice');
+  startNoticeTimer();
+});
+
+/* ---------- 注意事项 10 秒倒计时 ---------- */
+function startNoticeTimer() {
+  if (noticeInterval) clearInterval(noticeInterval);
+  noticeTimerSec = 0;
+  $('noticeTimer').innerText = noticeTimerSec;
+  noticeInterval = setInterval(() => {
+    noticeTimerSec++;
+    $('noticeTimer').innerText = noticeTimerSec;
+    if (noticeTimerSec >= 10) {
+      clearInterval(noticeInterval);
+      noticeInterval = null;
+      if (musicPlayed) $('btnStart').disabled = false;
+    }
+  }, 1000);
+}
+
+/* ---------- 音乐播放控制 ---------- */
+function updateMusicToggleIcon() {
+  if (!$('musicToggle')) return;
+  $('musicToggle').innerText = bgMusicEnabled ? '🔊' : '🔇';
+}
+
+$('btnPlayMusic').addEventListener('click', () => {
+  const url = CONFIG.DEFAULT_AUDIO_URL;
+  if(bgAudio.src !== url) {
+    bgAudio.src = url;
+  }
+  
+  // 用户交互后尝试播放
+  const playResult = bgAudio.play();
+  if (playResult !== undefined) {
+    playResult.then(() => {
+      musicPlayed = true;
+      bgMusicEnabled = true;
+      updateMusicToggleIcon();
+      if (noticeTimerSec >= 10) $('btnStart').disabled = false;
+    }).catch((error) => {
+      console.error(error);
+      alert('播放失败。请检查网络，或尝试更换浏览器。');
+    });
+  }
+});
+
+$('btnStart').addEventListener('click', () => {
+  if (!musicPlayed) {
+    showTip('请先点击“播放测试音乐”再开始！');
+    return;
+  }
+  // 跳过问卷，直接进入热身页面（无存储需求，移除问卷流程）
+  showPage('page-warmup');
+  initWarmup();
+});
+
+$('musicToggle').addEventListener('click', () => {
+  if (!bgMusicEnabled) {    
+    bgMusicEnabled = true;
+    bgAudio.play().catch(e => console.log(e));
+    updateMusicToggleIcon();
+  }
+});
+
+/* ========== 打字热身 ========== */
+function initWarmup() {
+  const ta = $('warmupInput');
+  ta.value = '';
+  ta.focus();
+  STATE.warmupStartTime = 0;
+  STATE.warmupTimeMs = 0;
+  $('btnWarmupFinish').disabled = true;
+
+  ta.oninput = () => {
+    if (STATE.warmupStartTime === 0) STATE.warmupStartTime = performance.now();
+    if (ta.value === 'hello, world') {
+      STATE.warmupTimeMs = performance.now() - STATE.warmupStartTime;
+      $('btnWarmupFinish').disabled = false;
+    } else {
+      $('btnWarmupFinish').disabled = true;
+    }
+  };
+}
+
+$('btnWarmupFinish').addEventListener('click', () => {
+  startTypingSession();
+  showPage('page-typing');
+});
+
+/* ========== 正式打字任务 ========== */
+function startTypingSession() {
+  renderCurrentSentence();
+  const ta = $('typingInput');
+  ta.value = '';
+  
+  // 重置用户输入记录和得分
+  STATE.typedInputs = [];
+  STATE.score = 0;
+  $('scoreDisplay').innerText = STATE.score;
+  
+  // 移动端虚拟键盘处理
+  if (STATE.isMobile) {
+    ta.setAttribute('readonly', 'readonly');
+    ta.setAttribute('tabindex', '0');
+    buildVirtualKeyboard();
+    $('virtualKeyboard').style.display = 'block';
+  } else {
+    ta.removeAttribute('readonly');
+    $('virtualKeyboard').style.display = 'none';
+  }
+
+  ta.oninput = onTypingInput;
+  ta.focus();
+  
+  // 初始化倒计时
+  STATE.remainingSec = STATE.countdown;
+  $('countdownDisplay').innerText = STATE.remainingSec;
+  if (STATE.typingTimer) clearInterval(STATE.typingTimer);
+  STATE.typingTimer = setInterval(() => {
+    STATE.remainingSec--;
+    $('countdownDisplay').innerText = STATE.remainingSec;
+    if (STATE.remainingSec <= 0) finishTypingSession();
+  }, 1000);
+}
+
+function renderCurrentSentence() {
+  const s = STATE.sentenceBank[STATE.currentIndex] || '';
+  $('promptDisplay').innerText = s;
+}
+
+function onTypingInput() {
+  const ta = $('typingInput');
+  const expected = STATE.sentenceBank[STATE.currentIndex] || '';
+  if (ta.value === expected) {
+    // 记录输入内容（仅运行时，无持久化）
+    STATE.typedInputs.push(ta.value);
+    
+    // 更新得分
+    STATE.score += 1;
+    $('scoreDisplay').innerText = STATE.score;
+    
+    // 重置输入框，显示下一题
+    ta.value = '';
+    STATE.currentIndex += 1;
+    if (STATE.currentIndex >= STATE.sentenceBank.length) {
+      finishTypingSession();
+    } else {
+      renderCurrentSentence();
+    }
+  }
+}
+
+function finishTypingSession() {
+  // 清除倒计时定时器
+  if (STATE.typingTimer) {
+    clearInterval(STATE.typingTimer);
+    STATE.typingTimer = null;
+  }
+  
+  // 显示最终得分弹窗
+  $('finalScore').innerText = STATE.score;
+  $('endModal').style.display = 'flex';
+}
+
+/* ========== 结束弹窗逻辑（新增返回原界面） ========== */
+$('btnPauseMusicInModal').addEventListener('click', () => {
+  bgAudio.pause();
+  bgMusicEnabled = false;
+  updateMusicToggleIcon();
+  showTip('音乐已暂停');
+});
+
+$('btnBackToLogin').addEventListener('click', () => {
+  // 重置所有状态
+  resetAllState();
+  
+  // 隐藏弹窗，返回登录界面
+  $('endModal').style.display = 'none';
+  showPage('page-login');
+  
+  // 清空登录输入框
+  $('participantId').value = '';
+});
+
+/* ========== 重置所有状态（返回原界面时调用） ========== */
+function resetAllState() {
+  // 重置音乐
+  bgAudio.pause();
+  bgAudio.currentTime = 0;
+  bgMusicEnabled = false;
+  updateMusicToggleIcon();
+  
+  // 重置核心状态
+  STATE.participantId = '';
+  STATE.currentIndex = 0;
+  STATE.score = 0;
+  STATE.remainingSec = CONFIG.DEFAULT_COUNTDOWN;
+  STATE.typedInputs = [];
+  isCapsLock = false;
+  
+  // 隐藏左上角见数名
+  $('participantInfo').style.display = 'none';
+  $('participantName').innerText = '';
+  
+  // 重置页面元素
+  $('scoreDisplay').innerText = '0';
+  $('countdownDisplay').innerText = CONFIG.DEFAULT_COUNTDOWN;
+  $('warmupInput').value = '';
+  $('typingInput').value = '';
+  $('btnWarmupFinish').disabled = true;
+  
+  // 清除倒计时和通知定时器
+  if (noticeInterval) clearInterval(noticeInterval);
+  if (STATE.typingTimer) clearInterval(STATE.typingTimer);
+  noticeTimerSec = 0;
+  musicPlayed = false;
+}
+
+/* ========== 虚拟键盘 ========== */
+function buildVirtualKeyboard() {
+  const vk = $('virtualKeyboard');
+  vk.innerHTML = '';
+  
+  // 标准26键输入法排布
+  const layout = [
+    ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', ','],
+    ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '.'],
+    ['Caps', 'z', 'x', 'c', 'v', 'b', 'n', 'm', 'Backspace']
+  ];
+
+  layout.forEach(row => {
+    const div = document.createElement('div');
+    div.className = 'vk-grid';
+    div.style.marginBottom = '6px';
+    row.forEach(k => {
+      const b = document.createElement('div');
+      b.className = 'vk-key';
+      
+      // 处理大小写显示
+      if (k.length === 1 && !['.', ','].includes(k)) {
+        b.innerText = isCapsLock ? k.toUpperCase() : k.toLowerCase();
+      } else {
+        b.innerText = k === 'Caps' ? (isCapsLock ? 'CAPS ON' : 'CAPS OFF') : (k === 'Backspace' ? '退格' : k);
+      }
+      
+      // 绑定点击事件
+      b.onclick = () => {
+        if (k === 'Caps') {
+          isCapsLock = !isCapsLock;
+          buildVirtualKeyboard();
+        } else if (k === 'Backspace') {
+          const ta = $('typingInput');
+          ta.value = ta.value.slice(0, -1);
+          ta.dispatchEvent(new Event('input'));
+        } else {
+          const charToInsert = isCapsLock ? k.toUpperCase() : k.toLowerCase();
+          insertChar(charToInsert);
+        }
+      };
+      
+      // 功能键样式优化
+      if (['Caps', 'Backspace'].includes(k)) {
+        b.style.flex = '1.2';
+      }
+      
+      div.appendChild(b);
+    });
+    vk.appendChild(div);
+  });
+  
+  // 单独添加空格行
+  const spaceRow = document.createElement('div');
+  spaceRow.className = 'vk-grid';
+  const spaceBtn = document.createElement('div');
+  spaceBtn.className = 'vk-key';
+  spaceBtn.style.flex = '1';
+  spaceBtn.innerText = '空格';
+  spaceBtn.onclick = () => insertChar(' ');
+  spaceRow.appendChild(spaceBtn);
+  vk.appendChild(spaceRow);
+}
+
+function insertChar(ch) {
+  const ta = $('typingInput');
+  ta.value += ch;
+  ta.dispatchEvent(new Event('input'));
+}
+
+/* ========== 禁用复制粘贴 ========== */
+function disableCopyPaste(el) {
+  if (!el) return;
+  el.addEventListener('copy', e => e.preventDefault());
+  el.addEventListener('paste', e => e.preventDefault());
+  el.addEventListener('cut', e => e.preventDefault());
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  el.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'a'].includes(e.key.toLowerCase())) e.preventDefault();
+  });
+}
+disableCopyPaste($('typingInput'));
+disableCopyPaste($('warmupInput'));
+
+/* ========== 辅助提示弹窗 ========== */
+function showTip(text) {
+  const box = document.createElement('div');
+  box.className = 'tip-toast';
+  box.textContent = text;
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 3000);
+}
+
+/* ========== 初始页面 ========== */
+showPage('page-login');
+</script>
+</body>
+</html>
